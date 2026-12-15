@@ -131,6 +131,10 @@ variable d'environnement `USBGUARD_PERSIST`.
 
 - **Aucun mot de passe n'est géré par le projet** : l'élévation passe par
   le dialogue système Polkit (`pkexec`), le daemon `usbguard` tourne en root.
+  Par conception, il n'y a donc **aucun secret à configurer** (ni clé API,
+  ni token) : `.env.example` documente les deux seules variables
+  optionnelles réellement lues (`DISPLAY`, `USBGUARD_PERSIST`), et `.env`
+  est exclu par `.gitignore` par principe.
 - L'IPC USBGuard est restreint au groupe `plugdev` avec des droits fins par
   section (voir `IPCAccessControl.d/plugdev.example`) — ne pas laisser l'ACL
   par défaut ouverte à tous les utilisateurs locaux.

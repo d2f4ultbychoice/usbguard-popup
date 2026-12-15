@@ -1,3 +1,6 @@
+# Aucun secret ne doit jamais être commité (.env local éventuel de l'utilisateur)
+.env
+
 # Ne jamais committer une policy générée : hashes/serials propres à une machine
 usbguard/rules.conf
 rules.conf
