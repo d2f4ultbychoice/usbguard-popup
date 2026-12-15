@@ -1,0 +1,21 @@
+#!/bin/bash
+# usbguard-persist — appelé via pkexec (mot de passe système) par
+# usbguard-popup et usb-val -p.
+#
+# Insère la règle `allow` du périphérique AVANT les règles `block` dans
+# /etc/usbguard/rules.conf (USBGuard applique la première règle qui matche :
+# une règle ajoutée en fin de fichier, après un `block id *:*`, ne servirait
+# jamais). Sauvegarde datée de l'ancien fichier dans /root/
+# (rules.conf.bak-YYYYMMDD-HHMMSS) avant chaque modification.
+set -eu
+ID="${1:?id manquant}"
+LINE=$(usbguard list-devices | grep -E "^${ID}: ")
+ALLOW=$(printf '%s' "$LINE" | sed -E 's/^[0-9]+: (block|allow)/allow/')
+CONF=/etc/usbguard/rules.conf
+cp -a "$CONF" "/root/rules.conf.bak-$(date +%Y%m%d-%H%M%S)"
+grep -Fxq "$ALLOW" "$CONF" && exit 0
+TMP=$(mktemp)
+awk -v ins="$ALLOW" 'BEGIN{done=0} !done && /^block id/{print ins; done=1} {print} END{if(!done) print ins}' "$CONF" > "$TMP"
+cat "$TMP" > "$CONF"
+rm -f "$TMP"
+usbguard allow-device "$ID" || true

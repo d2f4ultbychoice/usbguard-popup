@@ -1,0 +1,21 @@
+# usbguard-daemon.conf.example — clés pertinentes pour usbguard-popup.
+# À fusionner dans /etc/usbguard/usbguard-daemon.conf (clés vérifiées sur
+# usbguard 1.1.4 via `man usbguard-daemon.conf` ; les anciennes clés
+# IPCDefaultTarget / AuthorizedDefaultTarget n'existent plus dans 1.1.4).
+#
+# Autoriser le groupe plugdev à parler à l'IPC USBGuard (list-devices,
+# allow-device…) et définir les droits fins via IPCAccessControlFiles :
+IPCAllowedGroups=root plugdev
+IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d
+
+# Tout ce qui ne matche aucune règle est bloqué par défaut :
+ImplicitPolicyTarget=block
+# Appliquer la policy aux périphériques déjà branchés au démarrage du daemon :
+PresentDevicePolicy=apply-policy
+PresentControllerPolicy=keep
+# Idem pour les insertions après démarrage :
+InsertedDevicePolicy=apply-policy
+# Les nouveaux périphériques démarrent non autorisés :
+AuthorizedDefault=none
+# Ne pas restaurer l'état permissif par défaut à l'arrêt du daemon :
+RestoreControllerDeviceState=false

@@ -1,0 +1,81 @@
+#!/bin/bash
+# usb-val — autoriser (et monter) un périphérique USB bloqué par USBGuard.
+# Usage : usb-val [-p]     (-p = persistant pour cette clé précise)
+#         usb-val --list   (liste uniquement, ne modifie rien)
+#
+# Alternative CLI à la fenêtre popup (usbguard-popup), même logique :
+# temporaire par défaut, permanent avec -p (helper usbguard-persist via pkexec).
+
+# Localiser le helper de persistance (même dossier que ce script, sinon ~/.local/bin)
+PERSIST_HELPER="${USBGUARD_PERSIST:-}"
+if [[ -z "$PERSIST_HELPER" ]]; then
+  _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+  if [[ -n "$_dir" && -x "$_dir/usbguard-persist" ]]; then
+    PERSIST_HELPER="$_dir/usbguard-persist"
+  else
+    PERSIST_HELPER="$HOME/.local/bin/usbguard-persist"
+  fi
+fi
+
+list_blocked() {
+  usbguard list-devices 2>/dev/null | grep -E '^[0-9]+: block' || true
+}
+
+if [[ "${1:-}" == "--list" ]]; then
+  list_blocked
+  exit 0
+fi
+
+PERSISTENT=0
+[[ "${1:-}" == "-p" ]] && PERSISTENT=1
+
+BLOCKED=$(list_blocked)
+if [[ -z "$BLOCKED" ]]; then
+  echo "Aucun périphérique bloqué."; exit 0
+fi
+
+echo "Périphériques bloqués :"
+echo "$BLOCKED" | cut -c1-140
+echo
+read -rp "Numéro du périphérique à autoriser : " ID
+[[ "$ID" =~ ^[0-9]+$ ]] || { echo "Numéro invalide."; exit 1; }
+
+LINE=$(usbguard list-devices 2>/dev/null | grep -E "^${ID}: " || true)
+[[ -n "$LINE" ]] || { echo "Périphérique $ID introuvable."; exit 1; }
+case "$LINE" in
+  *": block "*) ;;
+  *": allow "*) echo "Déjà autorisé."; exit 0 ;;
+  *) echo "État inattendu : $LINE"; exit 1 ;;
+esac
+
+echo "Vous allez autoriser :"
+echo "  $LINE" | cut -c1-140
+echo "  -> temporaire$([[ $PERSISTENT == 1 ]] && echo ' + persistant')"
+read -rp "Confirmer ? [o/N] " REP
+[[ "$REP" =~ ^[oOyY] ]] || { echo "Annulé."; exit 0; }
+
+# Autorisation directe (groupe plugdev = Devices=modify, pas de sudo)
+if ! usbguard allow-device "$ID" 2>/tmp/usb-val.err; then
+  echo "Autorisation directe refusée ($(cat /tmp/usb-val.err)), via Polkit…"
+  pkexec usbguard allow-device "$ID"
+fi
+echo "Autorisé (temporaire)."
+
+if [[ $PERSISTENT == 1 ]]; then
+  if pkexec "$PERSIST_HELPER" "$ID"; then
+    echo "Règle persistante installée pour cette clé."
+  else
+    echo "ATTENTION : persistance échouée, mais l'autorisation temporaire reste active."
+  fi
+fi
+
+sleep 1
+# Monter les partitions USB nouvellement autorisées (sans sudo, via udisks)
+lsblk -rno NAME,TRAN,MOUNTPOINTS | awk '$2=="usb" && $3=="" {print $1}' | while read -r PART; do
+  echo "Montage de /dev/$PART …"
+  udisksctl mount -b "/dev/$PART" --no-user-interaction 2>&1 | head -2 || true
+done
+
+echo
+echo "État USB actuel :"
+lsblk -o NAME,TRAN,SIZE,MOUNTPOINTS 2>/dev/null | grep -E 'usb' || lsblk -o NAME,TRAN,SIZE,MOUNTPOINTS | head -5

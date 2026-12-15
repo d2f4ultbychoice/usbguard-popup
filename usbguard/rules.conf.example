@@ -1,0 +1,22 @@
+# rules.conf.example — modèle de policy USBGuard du projet usbguard-popup.
+#
+# USBGuard applique la PREMIÈRE règle qui matche : les `allow` spécifiques
+# doivent donc précéder les `block`. Ne copiez PAS ce fichier tel quel :
+# générez votre allow-list avec scripts/usbguard-init-policy.sh (elle est
+# propre à votre machine : hashes de descripteurs + ports).
+#
+# Lignes 1..N : allow des périphériques de confiance (générés).
+# Exemple de format (placeholders) :
+#
+# allow id 1d6b:0002 serial "0000:00:14.0" name "xHCI Host Controller" hash "<HASH>" parent-hash "<HASH>" with-interface 09:00:00 with-connect-type ""
+# allow id 0c45:6720 serial "" name "Integrated_Webcam_HD" hash "<HASH>" parent-hash "<HASH>" via-port "3-6" with-interface { 0e:01:00 0e:02:00 } with-connect-type "not used"
+
+# --- Blocages par défaut (toujours en FIN de fichier) ---
+
+# 08 = classe "mass storage" : aucune clé USB ne monte sans validation.
+block id *:* with-interface 08:*:*
+# 03 = classe "HID" (clavier/souris) : anti-BadUSB (périphérique se faisant
+# passer pour un clavier et tapant des commandes).
+block id *:* with-interface 03:*:*
+# Catch-all : tout le reste est bloqué par défaut.
+block id *:*

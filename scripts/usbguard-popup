@@ -1,0 +1,93 @@
+#!/bin/bash
+# usbguard-popup — fenêtre Accepter/Rejeter pour tout nouvel USB bloqué par USBGuard.
+# Accepter -> mot de passe système (Polkit/pkexec), temporaire ou permanent.
+# Rejeter  -> la clé reste bloquée, aucun mot de passe nécessaire (choix sûr).
+#
+# Fait partie du projet usbguard-popup :
+# https://github.com/<votre-compte>/usbguard-popup
+#
+# Surchargeable : USBGUARD_PERSIST=/chemin/vers/usbguard-persist
+
+export DISPLAY="${DISPLAY:-:0}"
+
+# Localiser le helper de persistance (même dossier que ce script, sinon ~/.local/bin)
+PERSIST_HELPER="${USBGUARD_PERSIST:-}"
+if [[ -z "$PERSIST_HELPER" ]]; then
+  _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+  if [[ -n "$_dir" && -x "$_dir/usbguard-persist" ]]; then
+    PERSIST_HELPER="$_dir/usbguard-persist"
+  else
+    PERSIST_HELPER="$HOME/.local/bin/usbguard-persist"
+  fi
+fi
+
+log() { echo "[usbguard-popup] $*"; }
+
+mount_usb() {
+  sleep 1
+  lsblk -rno NAME,TRAN,MOUNTPOINTS 2>/dev/null | awk '$2=="usb" && $3=="" {print $1}' | while read -r PART; do
+    udisksctl mount -b "/dev/$PART" --no-user-interaction >/dev/null 2>&1 && \
+      notify-send -i drive-removable-usb "Clé USB montée" "/dev/$PART est accessible." || true
+  done
+}
+
+popup() {
+  local ID="$1" LINE="$2"
+  local VIDPID NAME IFACE
+  VIDPID=$(printf '%s' "$LINE" | sed -n 's/.*id \([0-9a-fA-F]*:[0-9a-fA-F]*\).*/\1/p')
+  NAME=$(printf '%s' "$LINE" | sed -n 's/.*name "\([^"]*\)".*/\1/p' | sed 's/[[:space:]]*$//')
+  IFACE=$(printf '%s' "$LINE" | sed -n 's/.*with-interface \([0-9a-fA-F:]*\).*/\1/p')
+  [[ -z "$NAME" ]] && NAME="périphérique inconnu"
+  log "Nouveau bloqué #${ID} : ${VIDPID} ${NAME} iface ${IFACE}"
+
+  if ! zenity --question --width=440 --no-wrap \
+      --title="🔒 Périphérique USB bloqué" --icon-name=dialog-warning \
+      --text="Nouveau périphérique USB bloqué par USBGuard :\n\n<b>${NAME}</b>  (${VIDPID})\nInterface : ${IFACE}\n\nL'autoriser ?\n<i>Un mot de passe vous sera demandé pour accepter.</i>" \
+      --ok-label="✅ Autoriser" --cancel-label="❌ Rejeter" 2>/dev/null; then
+    log "Rejeté #${ID}"
+    notify-send -i dialog-warning "USB rejetée" "${NAME} reste bloquée."
+    return 0
+  fi
+
+  # Accepté -> choisir la durée, puis mot de passe système (Polkit)
+  if zenity --question --width=440 --no-wrap \
+      --title="Durée de l'autorisation" --icon-name=dialog-question \
+      --text="Autorisation <b>permanente</b> : cette clé exacte sera toujours acceptée.\nAutorisation <b>temporaire</b> : jusqu'au débranchement de la clé." \
+      --ok-label="Permanente" --cancel-label="Temporaire" 2>/dev/null; then
+    log "Accepté (permanent) #${ID} -> Polkit"
+    if pkexec "$PERSIST_HELPER" "$ID" 2>/dev/null; then
+      notify-send -i drive-removable-usb "Clé autorisée (permanente)" "${NAME} sera toujours acceptée."
+      mount_usb
+    else
+      notify-send -i dialog-error "Autorisation annulée" "La clé reste bloquée. Relancez : usb-val --list"
+    fi
+  else
+    log "Accepté (temporaire) #${ID} -> Polkit"
+    if pkexec usbguard allow-device "$ID" 2>/dev/null; then
+      notify-send -i drive-removable-usb "Clé autorisée (temporaire)" "${NAME} est utilisable jusqu'au débranchement."
+      mount_usb
+    else
+      notify-send -i dialog-error "Autorisation annulée" "La clé reste bloquée. Relancez : usb-val --list"
+    fi
+  fi
+}
+
+declare -A SEEN
+log "Démarré."
+while true; do
+  CURRENT=""
+  while read -r LINE; do
+    ID=$(printf '%s' "$LINE" | sed -n 's/^\([0-9]*\):.*/\1/p')
+    [[ -z "$ID" ]] && continue
+    CURRENT="$CURRENT $ID"
+    if [[ -z "${SEEN[$ID]:-}" ]]; then
+      SEEN[$ID]=1
+      popup "$ID" "$LINE"
+    fi
+  done < <(usbguard list-devices 2>/dev/null | grep -E '^[0-9]+: block' || true)
+  # Oublier les périphériques débranchés (nouveau popup au prochain branchement)
+  for K in "${!SEEN[@]}"; do
+    case " $CURRENT " in *" $K "*) ;; *) unset 'SEEN[$K]' ;; esac
+  done
+  sleep 2
+done

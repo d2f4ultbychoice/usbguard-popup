@@ -1,0 +1,6 @@
+# Ne jamais committer une policy générée : hashes/serials propres à une machine
+usbguard/rules.conf
+rules.conf
+*.bak-*
+*.log
+*~

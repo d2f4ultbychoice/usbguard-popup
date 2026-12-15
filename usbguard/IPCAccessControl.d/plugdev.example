@@ -1,0 +1,9 @@
+# À installer sous le nom « :plugdev » (le « : » indique un GROUPE) :
+#   sudo install -m 0644 plugdev.example "/etc/usbguard/IPCAccessControl.d/:plugdev"
+#
+# Format (man usbguard-daemon.conf, section IPC ACCESS CONTROL) :
+#   Section=[privilege1][,privilege2] ...
+# Une section omise = aucun privilège.
+Devices=list,modify,listen
+Policy=list
+Exceptions=listen
