@@ -106,27 +106,6 @@ usb-val          # autorise temporairement (+ monte la clé)
 usb-val -p       # autorise temporairement ET rend permanent
 ```
 
-## Fichiers
-
-```
-scripts/
-  usbguard-popup           fenêtre Accepter/Rejeter (service utilisateur)
-  usb-val                  équivalent en ligne de commande
-  usbguard-persist         helper root (pkexec) : règle allow avant les block
-  usbguard-init-policy.sh  génère la policy initiale + règles block
-systemd/
-  usbguard-popup.service   unité utilisateur (ExecStart=%h/.local/bin/…)
-usbguard/
-  rules.conf.example       modèle de policy (les block exacts, allow en placeholders)
-  usbguard-daemon.conf.example
-  IPCAccessControl.d/plugdev.example   (installé sous le nom :plugdev)
-install.sh / uninstall.sh
-```
-
-Les scripts localisent `usbguard-persist` dans leur propre dossier
-(compatible `~/.local/bin` comme dépôt cloné) ; surcharge possible avec la
-variable d'environnement `USBGUARD_PERSIST`.
-
 ## Sécurité
 
 - **Aucun mot de passe n'est géré par le projet** : l'élévation passe par
