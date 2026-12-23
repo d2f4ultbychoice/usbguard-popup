@@ -4,7 +4,7 @@ Bloque **tout** périphérique USB inconnu dès le branchement (avant même le
 pilote), puis demande à l'utilisateur, dans une fenêtre graphique :
 
 - **❌ Rejeter** → rien à taper, la clé reste bloquée ;
-- **✅ Autoriser** → choix *Permanente* (cette clé exacte sera toujours
+- **✅ Autoriser** → choix *Permanent* (cette clé exacte sera toujours
   acceptée) ou *Temporaire* (jusqu'au débranchement), puis **mot de passe
   système** via le dialogue Polkit (`pkexec`) — jamais de mot de passe dans
   un script.
